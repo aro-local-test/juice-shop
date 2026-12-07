@@ -1,0 +1,32 @@
+name: Keygraph Security Scan
+# Pull requests scan the PR; pushes scan the default branch only. Without the
+# branch filter a push to a PR branch fires both events and scans twice.
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+# One CI run per branch or PR: a new push cancels the superseded run so a busy
+# repository doesn't pile up jobs, and Keygraph drops the stale queued scan for
+# the old commit so the queue holds only the latest.
+concurrency:
+  group: keygraph-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    # One job per scan type, each its own check: a failed gate doesn't cancel the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        scan-type: [sast, sca]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Keygraph CLI
+        run: |
+          curl -fsSL https://pub-8a9c8e21c0354d70833ad4da8a36a0de.r2.dev/latest/keygraph_linux_amd64.tar.gz | tar -xz
+          sudo mv keygraph /usr/local/bin/
+      - name: Run keygraph
+        env:
+          KEYGRAPH_API_KEY: ${{ secrets.KEYGRAPH_API_KEY }}
+          KEYGRAPH_BASE_URL: ${{ secrets.KEYGRAPH_BASE_URL }}
+        run: keygraph scan run --repository-id 26b0371b-6722-4d4b-80f6-9f3deec95909 --scan-types ${{ matrix.scan-type }}
